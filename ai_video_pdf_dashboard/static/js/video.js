@@ -16,8 +16,11 @@ const ytUrl = document.getElementById("ytUrl");
 const ytBtn = document.getElementById("ytBtn");
 
 const videoStatus = document.getElementById("videoStatus");
+const videoEmptyState = document.getElementById("videoEmptyState");
 const summaryBlock = document.getElementById("summaryBlock");
 const summaryText = document.getElementById("summaryText");
+const copySummaryBtn = document.getElementById("copySummaryBtn");
+const copyQuizBtn = document.getElementById("copyQuizBtn");
 
 const usedPill = document.getElementById("usedPill");
 const sourcePill = document.getElementById("sourcePill");
@@ -93,11 +96,13 @@ function resetQuizUI() {
   scoreArea.innerHTML = "";
   submitQuizBtn.style.display = "none";
   resetQuizBtn.style.display = "none";
+  if (copyQuizBtn) copyQuizBtn.disabled = true;
 }
 
 function showSummary(run) {
   currentRunId = run.id;
 
+  if (videoEmptyState) videoEmptyState.style.display = "none";
   summaryText.innerText = run.summary || "";
   summaryBlock.style.display = "block";
 
@@ -119,6 +124,7 @@ function showSummary(run) {
 
 function renderQuiz(quiz) {
   quizArea.innerHTML = "";
+  if (copyQuizBtn) copyQuizBtn.disabled = !(quiz && quiz.length);
   if (!quiz || quiz.length === 0) {
     quizArea.innerHTML = `<div class="text-muted">No quiz generated.</div>`;
     return;
@@ -139,6 +145,30 @@ function renderQuiz(quiz) {
       </div>
     `;
   }).join("");
+}
+
+async function copyText(value, successMessage) {
+  if (!value) {
+    status("Nothing to copy yet.", "warning");
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(value);
+    status(successMessage, "success");
+  } catch (err) {
+    status(`Copy failed: ${esc(String(err))}`, "danger");
+  }
+}
+
+function buildQuizText() {
+  if (!currentQuiz || currentQuiz.length === 0) return "";
+
+  return currentQuiz.map((q, idx) => {
+    const options = (q.options || []).map((opt, optIdx) => `${String.fromCharCode(65 + optIdx)}. ${opt}`).join("\n");
+    const answer = q.options && Number.isInteger(q.answer_index) ? q.options[q.answer_index] : "";
+    return `${idx + 1}. ${q.question}\n${options}\nAnswer: ${answer}`;
+  }).join("\n\n");
 }
 
 function gradeQuiz() {
@@ -243,11 +273,16 @@ function resetAll() {
   resetQuizUI();
   scoreArea.innerHTML = "";
   status("");
+  if (videoEmptyState) videoEmptyState.style.display = "block";
+  summaryBlock.style.display = "none";
+  currentRunId = null;
 }
 
 genQuizBtn.addEventListener("click", generateQuiz);
 submitQuizBtn.addEventListener("click", gradeQuiz);
 resetQuizBtn.addEventListener("click", resetAll);
+copySummaryBtn.addEventListener("click", () => copyText(summaryText.innerText.trim(), "Summary copied."));
+copyQuizBtn.addEventListener("click", () => copyText(buildQuizText(), "Quiz copied."));
 
 // MP4 summary
 videoForm.addEventListener("submit", async (e) => {

@@ -32,6 +32,80 @@ def _extract_json(text: str) -> Dict[str, Any]:
     return {}
 
 
+def _extract_text_response(data: Dict[str, Any]) -> str:
+    try:
+        return (data["candidates"][0]["content"]["parts"][0]["text"] or "").strip()
+    except Exception:
+        return ""
+
+
+def _normalize_quiz_items(items: Any, num_questions: int) -> list:
+    if not isinstance(items, list):
+        return []
+
+    normalized = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+
+        question = str(item.get("question") or "").strip()
+        options = item.get("options")
+        answer_index = item.get("answer_index")
+
+        if not question or not isinstance(options, list) or len(options) != 4:
+            continue
+
+        cleaned_options = [str(opt).strip() for opt in options]
+        if any(not opt for opt in cleaned_options):
+            continue
+
+        if not isinstance(answer_index, int) or answer_index < 0 or answer_index > 3:
+            continue
+
+        normalized.append({
+            "question": question,
+            "options": cleaned_options,
+            "answer_index": answer_index
+        })
+
+        if len(normalized) >= num_questions:
+            break
+
+    return normalized
+
+
+def _normalize_knowledge_items(items: Any) -> list:
+    if not isinstance(items, list):
+        return []
+
+    normalized = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+
+        sentence = str(item.get("sentence") or "").strip()
+        predicate = str(item.get("predicate") or "").strip()
+        item_type = str(item.get("type") or "").strip()
+        confidence = item.get("confidence")
+
+        try:
+            confidence = float(confidence)
+        except Exception:
+            confidence = None
+
+        if not sentence or not predicate:
+            continue
+
+        normalized.append({
+            "sentence": sentence,
+            "predicate": predicate,
+            "type": item_type,
+            "confidence": confidence,
+        })
+
+    return normalized
+
+
 def _post_generate_content(payload: Dict[str, Any], timeout_sec: int = 240, max_retries: int = 5) -> Dict[str, Any]:
     """
     Gemini generateContent caller with exponential backoff for 429/503.
@@ -75,12 +149,7 @@ Return ONLY the summary text.
     payload = {"contents": [{"parts": [{"text": prompt + "\n\nText:\n" + text}]}]}
     data = _post_generate_content(payload, timeout_sec=240)
 
-    out = ""
-    try:
-        out = data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception:
-        out = ""
-    return (out or "").strip()
+    return _extract_text_response(data)
 
 
 def generate_summary_from_pdf_path(pdf_path: str) -> str:
@@ -105,12 +174,7 @@ Return ONLY the summary text.
 
     data = _post_generate_content(payload, timeout_sec=300)
 
-    out = ""
-    try:
-        out = data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception:
-        out = ""
-    return (out or "").strip()
+    return _extract_text_response(data)
 
 
 def generate_summary_from_youtube(youtube_url: str) -> str:
@@ -130,12 +194,7 @@ Return ONLY the summary text.
 
     data = _post_generate_content(payload, timeout_sec=300)
 
-    out = ""
-    try:
-        out = data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception:
-        out = ""
-    return (out or "").strip()
+    return _extract_text_response(data)
 
 
 def generate_quiz_from_summary(summary: str, difficulty: str, num_questions: int) -> Dict[str, Any]:
@@ -184,13 +243,57 @@ SUMMARY:
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
     data = _post_generate_content(payload, timeout_sec=240)
 
-    out_text = ""
-    try:
-        out_text = data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception:
-        out_text = ""
+    out_text = _extract_text_response(data)
 
     parsed = _extract_json(out_text)
-    if not isinstance(parsed.get("quiz"), list):
-        parsed["quiz"] = []
+    parsed["quiz"] = _normalize_quiz_items(parsed.get("quiz"), num_questions)
+    return parsed
+
+
+def generate_knowledge_entries_from_text(text: str, domain: str, source_kind: str) -> Dict[str, Any]:
+    prompt = f"""
+Extract reusable knowledge from the text below.
+
+Accepted types:
+- Fact
+- Definition
+- Claim
+- Opinion
+- Causal
+- Rule
+
+Reject greetings, filler, jokes, weak anecdotes, and purely emotional reactions.
+
+Return ONLY valid JSON in this format:
+{{
+  "accepted_entries": [
+    {{
+      "sentence": "original sentence",
+      "predicate": "formal_predicate(example_subject, example_object)",
+      "type": "Fact",
+      "confidence": 0.82
+    }}
+  ],
+  "rejected_sentences": ["string"]
+}}
+
+Rules:
+- Use predicate-style strings.
+- Keep predicates concise and reusable.
+- confidence must be between 0 and 1.
+- Domain: {domain}
+- Source type: {source_kind}
+
+TEXT:
+{text}
+""".strip()
+
+    payload = {"contents": [{"parts": [{"text": prompt}]}]}
+    data = _post_generate_content(payload, timeout_sec=240)
+    out_text = _extract_text_response(data)
+
+    parsed = _extract_json(out_text)
+    parsed["accepted_entries"] = _normalize_knowledge_items(parsed.get("accepted_entries"))
+    rejected = parsed.get("rejected_sentences")
+    parsed["rejected_sentences"] = [str(item).strip() for item in rejected] if isinstance(rejected, list) else []
     return parsed

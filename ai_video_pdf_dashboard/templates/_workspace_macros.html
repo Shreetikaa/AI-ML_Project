@@ -1,0 +1,139 @@
+{% macro page_header(eyebrow, title, subtitle, chips, hero_title, hero_copy, metrics, workflow_steps) -%}
+<div class="topbar">
+  <div>
+    <div class="eyebrow">{{ eyebrow }}</div>
+    <div class="page-title">{{ title }}</div>
+    <div class="page-subtitle">{{ subtitle }}</div>
+  </div>
+  <div class="hero-chip-row">
+    {% for chip in chips %}
+    <span class="pill{% if loop.first %} pill-strong{% endif %}">{{ chip }}</span>
+    {% endfor %}
+  </div>
+</div>
+
+<section class="hero-panel">
+  <div class="row g-4 align-items-center">
+    <div class="col-xl-7">
+      <div class="hero-kicker">Simple workflow</div>
+      <div class="hero-title">{{ hero_title }}</div>
+      <p class="hero-copy">{{ hero_copy }}</p>
+      <div class="metric-grid">
+        {% for metric in metrics %}
+        <div class="metric-card">
+          <div class="metric-value">{{ metric.value }}</div>
+          <div class="metric-label">{{ metric.label }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="col-xl-5">
+      <div class="feature-card feature-card-accent">
+        <div class="section-label">Workflow</div>
+        <div class="feature-list">
+          {% for step in workflow_steps %}
+          <div>{{ loop.index }}. {{ step }}</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{%- endmacro %}
+
+{% macro source_card(title, support, badge, step_text, badge_class='') -%}
+<div class="card app-card p-4 h-100">
+  <div class="card-header-row">
+    <div>
+      <div class="section-label">{{ title }}</div>
+      <div class="section-support">{{ support }}</div>
+    </div>
+    <span class="card-badge{% if badge_class %} {{ badge_class }}{% endif %}">{{ badge }}</span>
+  </div>
+  <div class="step"><div class="dot">1</div><div>{{ step_text }}</div></div>
+  {{ caller() }}
+</div>
+{%- endmacro %}
+
+{% macro output_workspace(title, support, badge, status_id, empty_id, empty_title, empty_copy) -%}
+<div class="card app-card p-4 mt-4">
+  <div class="card-header-row">
+    <div>
+      <div class="section-label">{{ title }}</div>
+      <div class="section-support">{{ support }}</div>
+    </div>
+    <span class="card-badge">{{ badge }}</span>
+  </div>
+
+  <div id="{{ status_id }}"></div>
+
+  <div id="{{ empty_id }}" class="workspace-empty">
+    <div class="workspace-empty-title">{{ empty_title }}</div>
+    <div class="workspace-empty-copy">{{ empty_copy }}</div>
+  </div>
+
+  <div id="summaryBlock" class="mt-3" style="display:none;">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+      <span class="pill" id="usedPill" style="display:none;"></span>
+      <span class="pill" id="sourcePill" style="display:none;"></span>
+    </div>
+
+    <div class="result-box">
+      <div class="result-head">
+        <div class="section-label mb-0">Summary</div>
+        <div class="result-actions">
+          <button id="copySummaryBtn" class="btn btn-sm btn-outline-secondary" type="button">Copy Summary</button>
+        </div>
+      </div>
+      <p id="summaryText" class="mb-0"></p>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="step"><div class="dot">2</div><div>Choose quiz difficulty and number of questions</div></div>
+
+    <div class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label">Difficulty</label>
+        <select id="difficulty" class="form-select">
+          <option value="easy">Easy</option>
+          <option value="mid" selected>Mid</option>
+          <option value="hard">Hard</option>
+        </select>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label">Number of Questions</label>
+        <select id="numQuestions" class="form-select">
+          <option value="5" selected>5</option>
+          <option value="10">10</option>
+          <option value="15">15</option>
+        </select>
+      </div>
+
+      <div class="col-md-4">
+        <button id="genQuizBtn" class="btn btn-dark btn-premium w-100" disabled>Generate Quiz</button>
+      </div>
+    </div>
+
+    <div class="mt-3 text-muted" id="quizMeta" style="display:none;"></div>
+
+    <div class="result-box quiz-toolbar">
+      <div>
+        <div class="section-label mb-1">Quiz Actions</div>
+        <div class="section-support">Generate, answer, or copy.</div>
+      </div>
+      <button id="copyQuizBtn" class="btn btn-sm btn-outline-secondary" type="button" disabled>Copy Quiz</button>
+    </div>
+
+    <div id="quizArea" class="mt-3"></div>
+
+    <div class="d-flex gap-2 flex-wrap">
+      <button id="submitQuizBtn" class="btn btn-primary mt-2" style="display:none;">Submit Answers</button>
+      <button id="resetQuizBtn" class="btn btn-outline-secondary mt-2" style="display:none;">Reset</button>
+    </div>
+
+    <div id="scoreArea" class="mt-3"></div>
+  </div>
+</div>
+{%- endmacro %}

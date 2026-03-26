@@ -1,96 +1,49 @@
 {% extends "base.html" %}
+{% from "_workspace_macros.html" import page_header, source_card, output_workspace %}
 
 {% block content %}
-<div class="topbar">
-  <div>
-    <div class="page-title">Video Summarizer</div>
-    <div class="page-subtitle">Upload MP4 or paste a public YouTube link → generate summary → generate quiz.</div>
-  </div>
-</div>
+{{ page_header(
+  "Video Intelligence",
+  "Turn raw video into study-ready insight.",
+  "Upload an MP4 or paste a public YouTube link to get a summary and quiz.",
+  ["Summaries", "Quizzes", "YouTube + MP4"],
+  "From video to usable output.",
+  "Choose a source, generate a summary, then create a quiz.",
+  [
+    {"value": "3 inputs", "label": "MP4, YouTube, and PDF"},
+    {"value": "3 levels", "label": "Easy, mid, hard"},
+    {"value": "Offline-safe", "label": "Fallbacks when needed"}
+  ],
+  ["Add a file or link", "Generate summary", "Create and score quiz"]
+) }}
 
 <div class="row g-3">
   <div class="col-lg-6">
-    <div class="card p-3">
-      <div class="section-label">Option A: Upload MP4</div>
-      <div class="step"><div class="dot">1</div><div>Select a video file (mp4)</div></div>
+    {% call source_card("Upload MP4", "Best for recorded lectures, product walkthroughs, and class captures.", "Local file", "Select an `.mp4` file to transcribe and summarize.") %}
       <form id="videoForm" enctype="multipart/form-data">
         <div class="mb-3">
           <label class="form-label">Video file</label>
-          <input id="videoFile" type="file" name="file" class="form-control" accept=".mp4" required>
+          <input id="videoFile" type="file" name="file" class="form-control form-control-lg" accept=".mp4" required>
+          <div class="form-text">MP4 only.</div>
         </div>
-        <button id="videoBtn" type="submit" class="btn btn-primary w-100">Generate Summary</button>
+        <button id="videoBtn" type="submit" class="btn btn-primary btn-premium w-100">Generate Summary</button>
       </form>
-    </div>
+    {% endcall %}
   </div>
 
   <div class="col-lg-6">
-    <div class="card p-3">
-      <div class="section-label">Option B: Public YouTube Link</div>
-      <div class="step"><div class="dot">1</div><div>Paste a public YouTube URL</div></div>
+    {% call source_card("Public YouTube Link", "Fastest route for public explainers, tutorials, and recorded talks.", "Remote source", "Paste a public YouTube URL to summarize directly.", "card-badge-success") %}
       <div class="mb-3">
         <label class="form-label">YouTube URL</label>
-        <input id="ytUrl" type="text" class="form-control" placeholder="https://www.youtube.com/watch?v=...">
-        <div class="form-text">Only public videos. Private/age-restricted may fail.</div>
+        <input id="ytUrl" type="text" class="form-control form-control-lg" placeholder="https://www.youtube.com/watch?v=...">
+        <div class="form-text">Public links only.</div>
       </div>
-      <button id="ytBtn" class="btn btn-success w-100">Generate Summary</button>
-    </div>
+      <button id="ytBtn" class="btn btn-success btn-premium w-100">Generate Summary</button>
+    {% endcall %}
   </div>
 </div>
 
-<div class="card p-3 mt-3">
-  <div id="videoStatus"></div>
-
-  <div id="summaryBlock" class="mt-3" style="display:none;">
-    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-      <span class="pill" id="usedPill" style="display:none;"></span>
-      <span class="pill" id="sourcePill" style="display:none;"></span>
-    </div>
-
-    <div class="result-box">
-      <div class="section-label mb-2">Summary</div>
-      <p id="summaryText" class="mb-0"></p>
-    </div>
-
-    <div class="divider"></div>
-
-    <div class="step"><div class="dot">2</div><div>Choose quiz difficulty and number of questions</div></div>
-
-    <div class="row g-2 align-items-end">
-      <div class="col-md-4">
-        <label class="form-label">Difficulty</label>
-        <select id="difficulty" class="form-select">
-          <option value="easy">Easy</option>
-          <option value="mid" selected>Mid</option>
-          <option value="hard">Hard</option>
-        </select>
-      </div>
-
-      <div class="col-md-4">
-        <label class="form-label">Number of Questions</label>
-        <select id="numQuestions" class="form-select">
-          <option value="5" selected>5</option>
-          <option value="10">10</option>
-          <option value="15">15</option>
-        </select>
-      </div>
-
-      <div class="col-md-4">
-        <button id="genQuizBtn" class="btn btn-dark w-100" disabled>Generate Quiz</button>
-      </div>
-    </div>
-
-    <div class="mt-3 text-muted" id="quizMeta" style="display:none;"></div>
-
-    <div id="quizArea" class="mt-3"></div>
-
-    <div class="d-flex gap-2">
-      <button id="submitQuizBtn" class="btn btn-primary mt-2" style="display:none;">Submit Answers</button>
-      <button id="resetQuizBtn" class="btn btn-outline-secondary mt-2" style="display:none;">Reset</button>
-    </div>
-
-    <div id="scoreArea" class="mt-3"></div>
-  </div>
-</div>
+{{ output_workspace("Output Workspace", "Review model output, choose quiz settings, and grade performance.", "Interactive", "videoStatus", "videoEmptyState", "Your output will appear here", "Start with a file or link.") }}
 
 <script src="{{ url_for('static', filename='js/video.js') }}"></script>
 {% endblock %}

@@ -2,21 +2,49 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from flask import Flask, render_template, request, jsonify, redirect
+from werkzeug.utils import secure_filename
 import os, uuid, json
 
-from config import UPLOAD_FOLDER, RUNS_FOLDER, MAX_CONTENT_LENGTH
-from services.video_service import transcribe_video
-from services.pdf_service import extract_pdf_text
-from services.summarize_service import summarize_text
-
-from services.quiz_service import generate_quiz  # fallback quiz
-
-from services.gemini_service import (
-    generate_summary_from_text,
-    generate_summary_from_pdf_path,
-    generate_summary_from_youtube,
-    generate_quiz_from_summary
-)
+try:
+    from .config import UPLOAD_FOLDER, RUNS_FOLDER, DATA_FOLDER, KNOWLEDGE_BASE_FILE, MAX_CONTENT_LENGTH
+    from .services.video_service import transcribe_video
+    from .services.pdf_service import extract_pdf_text
+    from .services.summarize_service import summarize_text
+    from .services.quiz_service import generate_quiz  # fallback quiz
+    from .services.knowledge_service import (
+        build_knowledge_stats,
+        extract_knowledge_entries,
+        normalize_llm_knowledge_entries,
+        merge_knowledge_entries,
+        knowledge_base_summary,
+    )
+    from .services.gemini_service import (
+        generate_knowledge_entries_from_text,
+        generate_summary_from_text,
+        generate_summary_from_pdf_path,
+        generate_summary_from_youtube,
+        generate_quiz_from_summary
+    )
+except ImportError:
+    from config import UPLOAD_FOLDER, RUNS_FOLDER, DATA_FOLDER, KNOWLEDGE_BASE_FILE, MAX_CONTENT_LENGTH
+    from services.video_service import transcribe_video
+    from services.pdf_service import extract_pdf_text
+    from services.summarize_service import summarize_text
+    from services.quiz_service import generate_quiz  # fallback quiz
+    from services.knowledge_service import (
+        build_knowledge_stats,
+        extract_knowledge_entries,
+        normalize_llm_knowledge_entries,
+        merge_knowledge_entries,
+        knowledge_base_summary,
+    )
+    from services.gemini_service import (
+        generate_knowledge_entries_from_text,
+        generate_summary_from_text,
+        generate_summary_from_pdf_path,
+        generate_summary_from_youtube,
+        generate_quiz_from_summary
+    )
 
 app = Flask(__name__)
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
@@ -24,6 +52,7 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(RUNS_FOLDER, exist_ok=True)
+os.makedirs(DATA_FOLDER, exist_ok=True)
 
 
 # ---------- UI ----------
@@ -39,6 +68,10 @@ def video_page():
 def pdf_page():
     return render_template("pdf.html", active_page="pdf", title="PDF Summarizer")
 
+@app.route("/knowledge")
+def knowledge_page():
+    return render_template("knowledge.html", active_page="knowledge", title="Knowledge Base Builder")
+
 
 
 # ---------- Helpers ----------
@@ -52,6 +85,16 @@ def _save_run(run: dict) -> None:
 def _load_run(run_id: str) -> dict:
     with open(_run_path(run_id), "r", encoding="utf-8") as f:
         return json.load(f)
+
+def _save_uploaded_file(file_storage) -> str:
+    safe_name = secure_filename(file_storage.filename or "")
+    if not safe_name:
+        raise ValueError("Invalid filename")
+
+    stored_name = f"{uuid.uuid4().hex}_{safe_name}"
+    file_path = os.path.join(UPLOAD_FOLDER, stored_name)
+    file_storage.save(file_path)
+    return file_path
 
 
 # ---------- APIs ----------
@@ -67,10 +110,16 @@ def api_process_video():
     if not file.filename.lower().endswith(".mp4"):
         return jsonify({"error": "Please upload an .mp4 file"}), 400
 
-    file_path = os.path.join(UPLOAD_FOLDER, file.filename)
-    file.save(file_path)
+    try:
+        file_path = _save_uploaded_file(file)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
-    transcript = (transcribe_video(file_path) or "").strip()
+    try:
+        transcript = (transcribe_video(file_path) or "").strip()
+    except Exception as exc:
+        return jsonify({"error": f"Video transcription failed: {str(exc)}"}), 500
+
     if len(transcript) < 50:
         return jsonify({"error": "Not enough transcript extracted to summarize"}), 400
 
@@ -138,8 +187,10 @@ def api_process_pdf():
     if not file.filename.lower().endswith(".pdf"):
         return jsonify({"error": "Please upload a .pdf file"}), 400
 
-    file_path = os.path.join(UPLOAD_FOLDER, file.filename)
-    file.save(file_path)
+    try:
+        file_path = _save_uploaded_file(file)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
     extracted_text = (extract_pdf_text(file_path) or "").strip()
 
@@ -182,7 +233,11 @@ def api_generate_quiz():
     if num_questions not in (5, 10, 15):
         return jsonify({"error": "num_questions must be 5/10/15"}), 400
 
-    run = _load_run(run_id)
+    try:
+        run = _load_run(run_id)
+    except FileNotFoundError:
+        return jsonify({"error": "Run not found"}), 404
+
     summary = (run.get("summary") or "").strip()
     if len(summary) < 30:
         return jsonify({"error": "Summary too short to generate quiz"}), 400
@@ -225,6 +280,78 @@ def api_generate_quiz():
         "quiz": quiz,
         "used": used
     })
+
+
+@app.route("/api/process-knowledge", methods=["POST"])
+def api_process_knowledge():
+    source_kind = (request.form.get("source_kind") or "document").strip().lower()
+    domain = (request.form.get("domain") or "technical_instructional_text").strip().lower()
+    text_input = (request.form.get("text") or "").strip()
+
+    if source_kind not in ("podcast", "interview", "panel_discussion", "meeting", "tutorial", "blog_post", "documentation", "lecture_transcript", "document"):
+        return jsonify({"error": "Unsupported source_kind"}), 400
+
+    if domain not in ("long_form_conversations", "technical_instructional_text"):
+        return jsonify({"error": "Unsupported domain"}), 400
+
+    source_text = text_input
+    uploaded_file = request.files.get("file")
+
+    if uploaded_file and uploaded_file.filename:
+        if not uploaded_file.filename.lower().endswith(".pdf"):
+            return jsonify({"error": "Knowledge upload currently supports PDF files only"}), 400
+        try:
+            file_path = _save_uploaded_file(uploaded_file)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        source_text = extract_pdf_text(file_path)
+
+    if len((source_text or "").strip()) < 50:
+        return jsonify({"error": "Provide pasted text or upload a text-based PDF with enough content"}), 400
+
+    used = "gemini_knowledge"
+    try:
+        llm_result = generate_knowledge_entries_from_text(source_text, domain=domain, source_kind=source_kind)
+        accepted_entries = normalize_llm_knowledge_entries(llm_result.get("accepted_entries"), domain=domain, source_kind=source_kind)
+        rejected_sentences = llm_result.get("rejected_sentences") or []
+        if not accepted_entries:
+            raise ValueError("LLM returned no accepted knowledge entries")
+        extraction = {
+            "accepted_entries": accepted_entries,
+            "rejected_sentences": rejected_sentences,
+            "stats": build_knowledge_stats(accepted_entries, rejected_sentences),
+        }
+    except Exception:
+        used = "heuristic_knowledge_pipeline"
+        extraction = extract_knowledge_entries(source_text, domain=domain, source_kind=source_kind)
+
+    merge_result = merge_knowledge_entries(KNOWLEDGE_BASE_FILE, extraction["accepted_entries"])
+    kb_summary = knowledge_base_summary(KNOWLEDGE_BASE_FILE)
+
+    run = {
+        "id": str(uuid.uuid4()),
+        "source_type": "knowledge_base",
+        "used": used,
+        "domain": domain,
+        "source_kind": source_kind,
+        "accepted_entries": extraction["accepted_entries"],
+        "rejected_sentences": extraction["rejected_sentences"],
+        "stats": extraction["stats"],
+        "kb_update": {
+            "inserted": merge_result["inserted"],
+            "updated": merge_result["updated"],
+            "conflicts": merge_result["conflicts"],
+            "knowledge_base_size": merge_result["knowledge_base_size"],
+        },
+        "knowledge_base": kb_summary,
+    }
+    _save_run(run)
+    return jsonify(run)
+
+
+@app.route("/api/knowledge-base", methods=["GET"])
+def api_knowledge_base():
+    return jsonify(knowledge_base_summary(KNOWLEDGE_BASE_FILE))
 
 
 @app.errorhandler(413)

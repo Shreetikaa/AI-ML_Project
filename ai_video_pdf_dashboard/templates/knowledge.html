@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="topbar knowledge-topbar">
+  <div>
+    <div class="eyebrow">Knowledge Base Builder</div>
+    <div class="page-title">Build a cleaner knowledge base from raw text.</div>
+    <div class="page-subtitle">Paste source text or upload a PDF, then review structured entries on the right.</div>
+  </div>
+  <div class="hero-chip-row">
+    <span class="pill pill-strong">Structured</span>
+    <span class="pill">Persistent</span>
+    <span class="pill">Reviewable</span>
+  </div>
+</div>
+
+<section class="knowledge-banner">
+  <div class="knowledge-banner-rail">
+    <div class="knowledge-banner-step">
+      <span>1</span>
+      <div>Add source</div>
+    </div>
+    <div class="knowledge-banner-step">
+      <span>2</span>
+      <div>Choose type</div>
+    </div>
+    <div class="knowledge-banner-step">
+      <span>3</span>
+      <div>Extract entries</div>
+    </div>
+    <div class="knowledge-banner-step">
+      <span>4</span>
+      <div>Review KB</div>
+    </div>
+  </div>
+  <div class="knowledge-banner-note">Best for transcripts, tutorials, notes, and text-based PDFs.</div>
+</section>
+
+<div class="row g-4 knowledge-layout">
+  <div class="col-xl-5">
+    <div class="card app-card p-4 h-100 knowledge-intake-card">
+      <div class="card-header-row knowledge-section-head">
+        <div>
+          <div class="section-label">Input</div>
+          <div class="section-support">Choose a source and run extraction.</div>
+        </div>
+        <span class="card-badge">New extraction</span>
+      </div>
+
+      <form id="knowledgeForm" enctype="multipart/form-data">
+        <div class="knowledge-field-grid">
+          <div class="mb-3">
+            <label class="form-label">Source type</label>
+            <select id="sourceKind" name="source_kind" class="form-select">
+              <option value="podcast">Podcast</option>
+              <option value="interview">Interview</option>
+              <option value="panel_discussion">Panel discussion</option>
+              <option value="meeting">Meeting</option>
+              <option value="tutorial">Tutorial</option>
+              <option value="blog_post">Blog post</option>
+              <option value="documentation">Documentation</option>
+              <option value="lecture_transcript">Lecture transcript</option>
+              <option value="document" selected>General document</option>
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Primary domain</label>
+            <select id="domain" name="domain" class="form-select">
+              <option value="technical_instructional_text" selected>Technical / instructional text</option>
+              <option value="long_form_conversations">Long-form conversations</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="knowledge-source-switch">
+          <div class="knowledge-source-card">
+            <div class="knowledge-source-title">Paste text</div>
+            <div class="knowledge-source-copy">Best for transcripts, notes, tutorials, and copied content.</div>
+          </div>
+          <div class="knowledge-source-card">
+            <div class="knowledge-source-title">Upload PDF</div>
+            <div class="knowledge-source-copy">Use a text-based PDF if the source is already formatted.</div>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Paste text</label>
+          <textarea id="knowledgeText" name="text" class="form-control knowledge-textarea" rows="10" placeholder="Paste raw conversation, tutorial text, transcript, notes, or extracted content here..."></textarea>
+          <div class="form-text">Paste source text here.</div>
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label">Optional PDF upload</label>
+          <input id="knowledgeFile" type="file" name="file" class="form-control" accept=".pdf">
+          <div class="form-text">PDF only.</div>
+        </div>
+
+        <div class="knowledge-actions">
+          <button id="knowledgeBtn" type="submit" class="btn btn-primary btn-premium flex-grow-1">Extract Knowledge</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-xl-7">
+    <div class="card app-card p-4 h-100 knowledge-workspace-card">
+      <div class="card-header-row knowledge-section-head">
+        <div>
+          <div class="section-label">Workspace</div>
+          <div class="section-support">Accepted entries, rejected sentences, and KB growth.</div>
+        </div>
+        <span class="card-badge">Persistent KB</span>
+      </div>
+
+      <div id="knowledgeStatus"></div>
+
+      <div id="knowledgeEmptyState" class="workspace-empty knowledge-empty-state">
+        <div class="workspace-empty-title">No extraction yet</div>
+        <div class="workspace-empty-copy">Run extraction to populate the workspace.</div>
+      </div>
+
+      <div id="knowledgeResults" style="display:none;">
+        <div class="knowledge-stats-grid">
+          <div class="mini-stat">
+            <span id="acceptedCount">0</span>
+            <small>Accepted</small>
+          </div>
+          <div class="mini-stat">
+            <span id="rejectedCount">0</span>
+            <small>Rejected</small>
+          </div>
+          <div class="mini-stat">
+            <span id="insertedCount">0</span>
+            <small>Inserted</small>
+          </div>
+          <div class="mini-stat">
+            <span id="kbSizeCount">0</span>
+            <small>KB size</small>
+          </div>
+        </div>
+
+        <div class="result-box mt-3">
+          <div class="result-head">
+            <div>
+              <div class="section-label mb-0">Accepted Knowledge Entries</div>
+              <div class="section-support">Structured entries ready for review.</div>
+            </div>
+            <button id="copyKnowledgeBtn" class="btn btn-sm btn-outline-secondary" type="button">Copy Entries</button>
+          </div>
+          <div id="knowledgeEntries" class="knowledge-list"></div>
+        </div>
+
+        <div class="knowledge-bottom-grid">
+          <div class="result-box h-100">
+            <div class="section-label mb-2">Rejected Sentences</div>
+            <div id="rejectedList" class="stack-list text-muted"></div>
+          </div>
+
+          <div class="result-box h-100">
+            <div class="section-label mb-2">Knowledge Base Overview</div>
+            <div id="kbOverview" class="stack-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/knowledge.js') }}"></script>
+{% endblock %}
